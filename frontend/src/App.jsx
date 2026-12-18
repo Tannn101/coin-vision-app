@@ -11,6 +11,8 @@ const STAGES = [
   ['result', 'Hasil deteksi'],
 ]
 
+const DEFAULT_PARAMS = { kernel: 9, sensitivity: 55, useYolo: true }
+
 function download(url, name) {
   if (!url) return
   const a = document.createElement('a')
@@ -136,9 +138,12 @@ export default function App() {
   const [theme, setTheme] = useState(getSavedTheme)
   const [mode, setMode] = useState('upload')
   const [stage, setStage] = useState('result')
-  const [params, setParams] = useState({ kernel: 9, sensitivity: 55, useYolo: true })
+  const [params, setParams] = useState(DEFAULT_PARAMS)
+  const [tuningOpen, setTuningOpen] = useState(false)
+  const [draftParams, setDraftParams] = useState(DEFAULT_PARAMS)
   const [source, setSource] = useState(null)
   const [fileName, setFileName] = useState('')
+  const [dropOver, setDropOver] = useState(false)
   const [last, setLast] = useState(null)
   const [busy, setBusy] = useState(false)
   const [reporting, setReporting] = useState(false)
@@ -154,6 +159,7 @@ export default function App() {
   const [status, setStatus] = useState(null)
   const [runTick, setRunTick] = useState(0)
 
+  const fileInputRef = useRef(null)
   const reqId = useRef(0)
   const startingRef = useRef(false)
   const overlayRef = useRef(null)
@@ -212,7 +218,6 @@ export default function App() {
     }
   }, [])
 
-  // Proses gambar unggahan atau foto kamera setelah sumbernya tidak lagi live.
   useEffect(() => {
     if (!source || cameraActive) return
     const id = ++reqId.current
@@ -233,6 +238,17 @@ export default function App() {
     return () => clearTimeout(t)
   }, [source, params, runTick, cameraActive])
 
+  const openTuning = () => {
+    setDraftParams(params)
+    setTuningOpen(true)
+  }
+
+  const saveTuning = (e) => {
+    e.preventDefault()
+    setParams(draftParams)
+    setTuningOpen(false)
+  }
+
   const changeMode = (m) => {
     if (m === 'upload' && cameraActive) {
       stop()
@@ -242,13 +258,13 @@ export default function App() {
       liveFrameRef.current = null
       liveSourceRef.current = null
     }
+    setDropOver(false)
     setLiveDetections([])
     liveDetectionsRef.current = []
     setError('')
     setMode(m)
   }
 
-  // Nyalakan kamera dan kosongkan hasil lama.
   const startCam = async () => {
     if (startingRef.current || cameraActive) return
     startingRef.current = true
@@ -279,7 +295,6 @@ export default function App() {
     }
   }
 
-  // Kamera menyala OTOMATIS saat tab "Kamera Live" dibuka.
   useEffect(() => {
     if (mode === 'live') startCam()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -365,7 +380,6 @@ export default function App() {
     return () => observer.disconnect()
   }, [showVideo, liveDetections, videoRef])
 
-  // Seperti kamera foto: ambil satu gambar beresolusi tinggi, matikan kamera, lalu proses sekali.
   const capture = () => {
     const frame = grab(1280, 0.92)
     if (!frame) {
@@ -457,7 +471,7 @@ export default function App() {
   }
 
   const notes = []
-  if (last) {
+  if (last && (source || showVideo)) {
     notes.push(...(last.warnings || []))
     if (last.count === 0) {
       notes.unshift(
@@ -467,44 +481,34 @@ export default function App() {
   }
 
   const previewUrl = last?.images?.[stage] || last?.images?.result || source
-
-  const camButton = {
-    background: '#0f766e',
-    color: '#fff',
-    border: 0,
-    borderRadius: 8,
-    padding: '10px 22px',
-    fontWeight: 700,
-    fontSize: 15,
-    cursor: 'pointer',
-  }
+  const canPickFile = mode === 'upload' && !showVideo
 
   return (
     <div className="shell">
       <Sidebar
         theme={theme}
         onTheme={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
+        installed={installed}
+        installAvailable={installAvailable}
+        onInstall={installApp}
         mode={mode}
         onMode={changeMode}
         fileName={fileName}
-        onFile={loadFile}
-        canRun={!!source}
-        onRun={() => setRunTick((n) => n + 1)}
-        busy={busy}
-        params={params}
-        onParams={setParams}
-        cam={cam}
-        onToggleCam={toggleCam}
-        onCapture={capture}
-        liveDetection={liveDetection}
-        onLiveDetection={(enabled) => {
-          setLiveDetection(enabled)
-          if (!enabled) setLiveDetecting(false)
-        }}
       />
 
-      <main className="p-5 md:p-7 flex flex-col gap-4 min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <main className="p-3 sm:p-5 md:p-7 flex flex-col gap-3 min-w-0">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            loadFile(e.target.files[0])
+            e.target.value = ''
+          }}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="seg" role="group" aria-label="Tahap pemrosesan">
             {STAGES.map(([key, label]) => (
               <button
@@ -517,25 +521,15 @@ export default function App() {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-sm muted">
-              {(busy || liveDetecting) && <span className="spin" />}
-              {showVideo && liveDetection
-                ? <span>{liveDetecting ? 'Mendeteksi langsung…' : 'Deteksi otomatis aktif'}</span>
-                : last?.size && (
-                  <span className="mono">
-                    {last.size[0]} × {last.size[1]} px · kernel {last.kernel}×{last.kernel}
-                  </span>
-                )}
-            </div>
-            <button
-              className="btn primary install-cta"
-              type="button"
-              onClick={installApp}
-              disabled={installed}
-            >
-              {installed ? 'Sudah dipasang' : installAvailable ? 'Pasang PWA' : 'Unduh aplikasi'}
-            </button>
+          <div className="flex items-center gap-2 text-xs sm:text-sm muted min-w-0">
+            {(busy || liveDetecting) && <span className="spin" />}
+            {showVideo && liveDetection
+              ? <span className="truncate">{liveDetecting ? 'Mendeteksi langsung…' : 'Deteksi otomatis aktif'}</span>
+              : last?.size && (
+                <span className="mono truncate">
+                  {last.size[0]} × {last.size[1]} px · kernel {last.kernel}×{last.kernel}
+                </span>
+              )}
           </div>
         </div>
         {installMessage && <p className="install-message muted" role="status">{installMessage}</p>}
@@ -545,44 +539,107 @@ export default function App() {
           <div className="note break-words">{notes.join(' ')}</div>
         )}
 
-        <div className="viewport">
+        <div
+          className={`viewport${canPickFile ? ' drop-ready' : ''}${dropOver ? ' over' : ''}`}
+          role={canPickFile ? 'button' : undefined}
+          tabIndex={canPickFile ? 0 : undefined}
+          aria-label={canPickFile ? 'Unggah atau tarik foto koin' : undefined}
+          onClick={() => {
+            if (canPickFile) fileInputRef.current?.click()
+          }}
+          onKeyDown={(e) => {
+            if (canPickFile && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault()
+              fileInputRef.current?.click()
+            }
+          }}
+          onDragOver={(e) => {
+            if (!canPickFile) return
+            e.preventDefault()
+            setDropOver(true)
+          }}
+          onDragLeave={() => setDropOver(false)}
+          onDrop={(e) => {
+            if (!canPickFile) return
+            e.preventDefault()
+            setDropOver(false)
+            loadFile(e.dataTransfer.files[0])
+          }}
+        >
           <video ref={videoRef} autoPlay playsInline muted hidden={!showVideo} />
           <canvas ref={overlayRef} className="live-overlay" hidden={!showVideo} aria-hidden="true" />
           {!showVideo && previewUrl && (
             <img src={previewUrl} alt={`Pratinjau tahap ${stage}`} />
           )}
           {!showVideo && !previewUrl && (
-            <div className="text-center px-6 max-w-sm">
-              <p className="font-semibold">Belum ada gambar</p>
-              <p className="text-sm mt-1 muted">
-                Unggah foto koin atau nyalakan kamera, hasilnya muncul di sini.
+            <div className="text-center px-4 max-w-sm">
+              <p className="font-semibold text-sm">Belum ada gambar</p>
+              <p className="text-xs mt-1 muted">
+                {mode === 'upload'
+                  ? 'Ketuk atau tarik foto koin (JPG, PNG, WebP) ke kotak ini.'
+                  : 'Kamera sedang disiapkan atau belum aktif.'}
               </p>
             </div>
           )}
         </div>
 
-        {showVideo && (
-          <div className="flex flex-col items-center gap-2">
-            <button type="button" style={camButton} onClick={capture}>
-              Tangkap gambar
+        {mode === 'upload' ? (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={!source || busy}
+              onClick={() => setRunTick((n) => n + 1)}
+            >
+              Hitung ulang
             </button>
+            <button type="button" className="btn" onClick={openTuning}>
+              Tools
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {cameraActive ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" className="btn primary" onClick={capture}>
+                  Tangkap gambar
+                </button>
+                <button type="button" className="btn stop" onClick={toggleCam}>
+                  Matikan kamera
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="btn primary" disabled={busy} onClick={toggleCam}>
+                {source ? 'Foto ulang' : 'Nyalakan kamera'}
+              </button>
+            )}
+            <div className="grid grid-cols-[1fr_auto] gap-2 items-center">
+              <label className="live-detection-setting">
+                <input
+                  type="checkbox"
+                  checked={liveDetection}
+                  onChange={(event) => {
+                    const enabled = event.target.checked
+                    setLiveDetection(enabled)
+                    if (!enabled) setLiveDetecting(false)
+                  }}
+                />
+                <span className="text-xs font-semibold">Deteksi otomatis</span>
+              </label>
+              <button type="button" className="btn !w-auto" onClick={openTuning}>
+                Tools
+              </button>
+            </div>
             {cameraInfo && (
-              <small className="mono muted">
+              <small className="mono muted text-center">
                 Kamera {cameraInfo.width}×{cameraInfo.height}
                 {cameraInfo.fps != null && ` · ${cameraInfo.fps} fps`}
                 {cameraInfo.fps != null && cameraInfo.fps < 15 && ' (rendah: tambah cahaya atau cek kamera)'}
               </small>
             )}
-          </div>
-        )}
-        {showVideo && !liveDetection && (
-          <p className="text-sm muted text-center">Deteksi otomatis dijeda. Kamera tetap menyala.</p>
-        )}
-        {mode === 'live' && !cameraActive && source && (
-          <div className="flex justify-center">
-            <button type="button" style={camButton} onClick={startCam}>
-              Foto ulang
-            </button>
+            {showVideo && !liveDetection && (
+              <p className="text-xs muted text-center">Deteksi otomatis dijeda. Kamera tetap menyala.</p>
+            )}
           </div>
         )}
 
@@ -593,6 +650,74 @@ export default function App() {
           onReport={exportReport}
         />
       </main>
+
+      {tuningOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tuning-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTuningOpen(false)
+          }}
+        >
+          <form className="modal-card" onSubmit={saveTuning}>
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="tuning-title" className="text-base font-bold">Pengaturan deteksi</h2>
+              <button
+                type="button"
+                className="btn !w-auto !py-1 !px-2.5 text-xs"
+                onClick={() => setDraftParams((prev) => ({ ...prev, kernel: 9, sensitivity: 55 }))}
+              >
+                Reset
+              </button>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs font-semibold">
+                <label htmlFor="modal-kernel">Ukuran kernel blur</label>
+                <span className="mono">{draftParams.kernel} × {draftParams.kernel}</span>
+              </div>
+              <input
+                id="modal-kernel"
+                type="range"
+                min="5"
+                max="15"
+                step="2"
+                value={draftParams.kernel}
+                className="mt-2"
+                onChange={(e) => setDraftParams((prev) => ({ ...prev, kernel: +e.target.value }))}
+              />
+              <p className="text-[11px] mt-1 muted">Lebih besar = noise berkurang, tepi koin lebih lunak.</p>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs font-semibold">
+                <label htmlFor="modal-sens">Sensitivitas deteksi</label>
+                <span className="mono">{draftParams.sensitivity}</span>
+              </div>
+              <input
+                id="modal-sens"
+                type="range"
+                min="10"
+                max="95"
+                step="1"
+                value={draftParams.sensitivity}
+                className="mt-2"
+                onChange={(e) => setDraftParams((prev) => ({ ...prev, sensitivity: +e.target.value }))}
+              />
+              <p className="text-[11px] mt-1 muted">
+                Naikkan jika ada koin terlewat, turunkan jika ada lingkaran palsu.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" className="btn" onClick={() => setTuningOpen(false)}>Batal</button>
+              <button type="submit" className="btn primary">Simpan</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }
