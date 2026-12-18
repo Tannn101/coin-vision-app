@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Coin Vision",
+  "short_name": "Coin Vision",
+  "description": "Deteksi dan hitung koin rupiah dari foto atau kamera langsung.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3F6F5",
+  "theme_color": "#147D72",
+  "icons": [
+    {
+      "src": "/coin-vision-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/coin-vision-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

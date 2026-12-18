@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart
+numpy>=1.26
+opencv-python-headless>=4.9
+matplotlib>=3.8
+ultralytics>=8.3
