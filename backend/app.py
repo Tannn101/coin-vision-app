@@ -326,18 +326,15 @@ def draw_result(img, circles, boxes):
             x1, y1, x2, y2 = b["box"]
             is_back = b["label"] == "Balik Koin"
             color = AMBER_BGR if is_back else BRASS_BGR
-            center = ((x1 + x2) // 2, (y1 + y2) // 2)
-            radius = max(1, min(x2 - x1, y2 - y1) // 2)
-            cv2.circle(out, center, radius, color, 2, cv2.LINE_AA)
+            cv2.rectangle(out, (x1, y1), (x2, y2), color, 2)
             text = f'{b["label"]} {b["conf"]:.2f}'
             (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
             top = max(0, y1 - th - 8)
-            label_x = max(0, min(out.shape[1] - tw - 8, center[0] - (tw + 8) // 2))
-            cv2.rectangle(out, (label_x, top), (label_x + tw + 8, top + th + 6), color, -1)
+            cv2.rectangle(out, (x1, top), (x1 + tw + 8, top + th + 6), color, -1)
             cv2.putText(
                 out,
                 text,
-                (label_x + 4, top + th + 1),
+                (x1 + 4, top + th + 1),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
                 (255, 255, 255),

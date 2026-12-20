@@ -25,24 +25,18 @@ function paint(canvas, mediaEl, dets) {
   ctx.textBaseline = 'top'
   for (const d of dets) {
     const [x1, y1, x2, y2] = d.box
-    const centerX = ((x1 + x2) / 2) * w
-    const centerY = ((y1 + y2) / 2) * h
-    const radius = Math.min((x2 - x1) * w, (y2 - y1) * h) / 2
     const doubt = d.conf < DOUBT_BELOW
     const color = doubt ? '#f59e0b' : '#16a34a'
     ctx.strokeStyle = color
     ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2)
-    ctx.stroke()
+    ctx.strokeRect(x1 * w, y1 * h, (x2 - x1) * w, (y2 - y1) * h)
     const label = `${d.label.replace(' Rupiah', '')} ${Math.round(d.conf * 100)}%`
     const tw = ctx.measureText(label).width + 6
-    const labelX = Math.max(0, Math.min(w - tw, centerX - tw / 2))
-    const labelY = Math.max(0, centerY - radius - 16)
+    const labelY = Math.max(0, y1 * h - 16)
     ctx.fillStyle = color
-    ctx.fillRect(labelX, labelY, tw, 16)
+    ctx.fillRect(x1 * w, labelY, tw, 16)
     ctx.fillStyle = '#fff'
-    ctx.fillText(label, labelX + 3, labelY + 1)
+    ctx.fillText(label, x1 * w + 3, labelY + 1)
   }
 }
 
@@ -228,7 +222,7 @@ export default function LiveCamera() {
           {garuda > 0 && <p>{garuda} sisi Garuda/tokoh tidak dihitung nilainya (nominal belum pasti).</p>}
           {doubtful > 0 && (
             <p style={{ color: '#b45309' }}>
-              {doubtful} tebakan berskor rendah (lingkaran oranye). Periksa manual: model bisa salah walau skornya tinggi.
+              {doubtful} tebakan berskor rendah (kotak oranye). Periksa manual: model bisa salah walau skornya tinggi.
             </p>
           )}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
