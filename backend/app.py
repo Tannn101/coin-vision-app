@@ -164,37 +164,94 @@ def compute_iou(box_a: list[int], box_b: list[int]) -> float:
     return inter / union
 
 
+def _same_detection(box_a: list[int], box_b: list[int], iou_threshold: float) -> bool:
+    if compute_iou(box_a, box_b) >= iou_threshold:
+        return True
+
+    ax1, ay1, ax2, ay2 = box_a
+    bx1, by1, bx2, by2 = box_b
+    intersection = max(0, min(ax2, bx2) - max(ax1, bx1)) * max(
+        0, min(ay2, by2) - max(ay1, by1)
+    )
+    smaller_area = min(
+        max(0, ax2 - ax1) * max(0, ay2 - ay1),
+        max(0, bx2 - bx1) * max(0, by2 - by1),
+    )
+    if smaller_area == 0 or intersection / smaller_area < 0.9:
+        return False
+
+    center_a = ((ax1 + ax2) / 2, (ay1 + ay2) / 2)
+    center_b = ((bx1 + bx2) / 2, (by1 + by2) / 2)
+    center_distance = np.hypot(center_a[0] - center_b[0], center_a[1] - center_b[1])
+    return center_distance <= 0.15 * np.sqrt(smaller_area)
+
+
 def dedup_overlapping_detections(items: list[dict], iou_threshold: float = 0.5) -> list[dict]:
     sorted_items = sorted(items, key=lambda d: d["conf"], reverse=True)
     kept = []
     for cand in sorted_items:
-        if any(compute_iou(cand["box"], existing["box"]) >= iou_threshold for existing in kept):
+        if any(_same_detection(cand["box"], existing["box"], iou_threshold) for existing in kept):
             continue
         kept.append(cand)
     return kept
+
+
+def _tile_starts(length: int, tile_size: int) -> list[int]:
+    if length <= tile_size:
+        return [0]
+    stride = max(1, int(tile_size * 0.75))
+    starts = list(range(0, length - tile_size + 1, stride))
+    final_start = length - tile_size
+    if starts[-1] != final_start:
+        starts.append(final_start)
+    return starts
+
+
+def _inference_regions(img, imgsz: int):
+    h, w = img.shape[:2]
+    yield img, 0, 0
+    if max(h, w) <= imgsz:
+        return
+
+    tile_size = max(320, int(imgsz * 0.8))
+    tile_w = min(w, tile_size)
+    tile_h = min(h, tile_size)
+    for y in _tile_starts(h, tile_h):
+        for x in _tile_starts(w, tile_w):
+            yield img[y : y + tile_h, x : x + tile_w], x, y
+
+
+def _predict_detections(img, model, conf: float, iou: float, imgsz: int) -> list[dict]:
+    found = []
+    with _infer_lock:
+        for region, offset_x, offset_y in _inference_regions(img, imgsz):
+            result = model.predict(
+                region,
+                imgsz=imgsz,
+                conf=conf,
+                iou=iou,
+                max_det=YOLO_MAX_DET,
+                verbose=False,
+            )[0]
+            for box in result.boxes:
+                x1, y1, x2, y2 = (int(v) for v in box.xyxy[0].tolist())
+                raw_name = str(model.names[int(box.cls[0])])
+                nominal, label = parse_nominal_and_label(raw_name)
+                found.append({
+                    "box": [x1 + offset_x, y1 + offset_y, x2 + offset_x, y2 + offset_y],
+                    "raw_label": raw_name,
+                    "label": label,
+                    "nominal": nominal,
+                    "conf": round(float(box.conf[0]), 3),
+                })
+    return dedup_overlapping_detections(found, iou_threshold=iou)[:YOLO_MAX_DET]
 
 
 def run_yolo(img, conf=0.25, iou=0.6, imgsz=YOLO_IMGSZ):
     model = get_model()
     if model is None:
         return []
-    with _infer_lock:
-        result = model.predict(
-            img, imgsz=imgsz, conf=conf, iou=iou, max_det=YOLO_MAX_DET, verbose=False
-        )[0]
-    found = []
-    for box in result.boxes:
-        x1, y1, x2, y2 = (int(v) for v in box.xyxy[0].tolist())
-        raw_name = str(model.names[int(box.cls[0])])
-        nominal, canonical_label = parse_nominal_and_label(raw_name)
-        found.append({
-            "box": [x1, y1, x2, y2],
-            "raw_label": raw_name,
-            "label": canonical_label,
-            "nominal": nominal,
-            "conf": round(float(box.conf[0]), 3),
-        })
-    return dedup_overlapping_detections(found, iou_threshold=iou)
+    return _predict_detections(img, model, conf, iou, imgsz)
 
 
 def decode_image(data_url: str):
@@ -333,28 +390,18 @@ def status():
 
 def _detect_light(model, img, imgsz: int, conf: float, iou: float) -> dict:
     """Deteksi YOLO saja (tanpa Hough, tanpa 4 gambar base64) untuk kamera live."""
-    with _infer_lock:
-        result = model.predict(
-            img, imgsz=imgsz, conf=conf, iou=iou, max_det=YOLO_MAX_DET, verbose=False
-        )[0]
-    h, w = result.orig_shape
-    found = []
-    for box in result.boxes:
-        x1, y1, x2, y2 = (float(v) for v in box.xyxy[0].tolist())
-        raw_name = str(model.names[int(box.cls[0])])
-        nominal, label = parse_nominal_and_label(raw_name)
-        found.append({
-            "box": [x1, y1, x2, y2],          # sementara piksel, untuk dedup
-            "name": raw_name,
-            "label": label,
-            "nominal": nominal,
-            "conf": round(float(box.conf[0]), 3),
-        })
-    kept = dedup_overlapping_detections(found, iou_threshold=iou)
-    for d in kept:
-        x1, y1, x2, y2 = d["box"]
-        d["box"] = [round(x1 / w, 4), round(y1 / h, 4), round(x2 / w, 4), round(y2 / h, 4)]
-    return {"detections": kept}
+    found = _predict_detections(img, model, conf, iou, imgsz)
+    h, w = img.shape[:2]
+    for detection in found:
+        detection["name"] = detection.pop("raw_label")
+        x1, y1, x2, y2 = detection["box"]
+        detection["box"] = [
+            round(x1 / w, 4),
+            round(y1 / h, 4),
+            round(x2 / w, 4),
+            round(y2 / h, 4),
+        ]
+    return {"detections": found}
 
 
 @app.post("/api/detect")
@@ -369,6 +416,10 @@ async def detect_light(
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise HTTPException(status_code=400, detail="Gambar tidak terbaca.")
+    h, w = img.shape[:2]
+    scale = MAX_SIDE / max(h, w)
+    if scale < 1:
+        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     model = get_model()
     if model is None:
         raise HTTPException(status_code=503, detail=f"Model tidak tersedia: {_model_error}")

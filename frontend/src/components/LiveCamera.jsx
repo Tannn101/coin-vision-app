@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { API_BASE } from '../api.js'
 import useCamera from '../hooks/useCamera'
 
-const API_URL = '/api/detect'   // endpoint ringan di backend/app.py
 const FINAL_SIZE = 1280         // lebar foto yang ditangkap
 const FINAL_IMGSZ = 960         // sama dengan ukuran training
 const LIVE = { width: 640, quality: 0.7, imgsz: 640, conf: 0.35 }   // hanya untuk pratinjau opsional
@@ -40,7 +40,7 @@ function paint(canvas, mediaEl, dets) {
 }
 
 async function detect(blob, { imgsz, conf }, signal) {
-  const res = await fetch(`${API_URL}?imgsz=${imgsz}&conf=${conf}`, {
+  const res = await fetch(`${API_BASE}/api/detect?imgsz=${imgsz}&conf=${conf}`, {
     method: 'POST',
     headers: { 'Content-Type': 'image/jpeg' },
     body: blob,

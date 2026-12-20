@@ -1,3 +1,9 @@
+---
+title: Coin Vision
+sdk: docker
+app_port: 7860
+---
+
 # Coin Vision
 
 Deteksi & penghitung koin dari foto/kamera.
@@ -5,33 +11,36 @@ Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + 
 
 ## Struktur
     COIN-VISION/
+    ├─ Dockerfile              image backend untuk Hugging Face Spaces
+    ├─ .dockerignore
     ├─ backend/
-    │  ├─ app.py             API: GET /api/status, POST /api/process (+ menyajikan frontend/dist)
-    │  ├─ weights.pt         model YOLO klasifikasi nominal rupiah
+    │  ├─ app.py               API dan pemrosesan deteksi
+    │  ├─ weights.pt           model YOLO klasifikasi nominal rupiah
+    │  ├─ cek_model.py         utilitas untuk memeriksa kelas model
     │  └─ requirements.txt
-    ├─ frontend/             template React (Vite)
+    ├─ frontend/               aplikasi React (Vite)
     │  ├─ src/ (App.jsx, api.js, components/, hooks/)
-    │  └─ dist/              hasil build (sudah disertakan)
-    ├─ run.bat / run.sh      jalankan aplikasi (cukup Python)
-    ├─ dev.bat               mode pengembangan (hot reload)
-    └─ build-frontend.bat    build ulang frontend
+    │  └─ public/              aset dan konfigurasi PWA
+    └─ run.sh                  jalankan backend di Linux/macOS
 
-## Cara tercepat (Windows)
-1. Install Python 3.10–3.12 (centang "Add to PATH").
-2. Klik dua kali **run.bat** → pertama kali memasang dependensi, lalu browser terbuka di http://127.0.0.1:8000.
-
-## Manual
+## Menjalankan backend lokal (Windows)
     cd backend
     python -m venv .venv
-    .venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
+    .venv\Scripts\Activate.ps1
     pip install -r requirements.txt
-    uvicorn app:app --port 8000     # buka http://127.0.0.1:8000
+    python -m uvicorn app:app --port 8000
 
 ## Mode pengembangan (Node 20+)
     # terminal 1
     cd backend && uvicorn app:app --reload --port 8000
     # terminal 2
     cd frontend && npm install && npm run dev      # http://localhost:5173 (/api diproxy ke :8000)
+
+## Deploy ke Hugging Face Spaces
+1. Buat Space baru dengan SDK **Docker**.
+2. Push repository ini ke Space. `Dockerfile` di root hanya memasang dan menjalankan backend; frontend tidak dibangun di Hugging Face.
+3. Space melayani API di port `7860`. Model `backend/weights.pt` ikut dimasukkan ke image.
+4. Di pengaturan Environment Variables Vercel, atur `VITE_API_URL` ke URL Space, misalnya `https://<username>-<space-name>.hf.space`, lalu deploy ulang frontend.
 
 ## Catatan
 - Tanpa `ultralytics`/`weights.pt`, aplikasi tetap jalan memakai Hough Circle saja (tanpa nominal rupiah).
@@ -40,3 +49,4 @@ Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + 
 - Setelah `cd frontend` lalu `npm run build`, frontend dapat dipasang sebagai PWA melalui tombol **Pasang aplikasi** atau menu browser. Instalasi memerlukan HTTPS atau localhost; saat browser tidak menyediakan prompt instalasi, tombol menampilkan petunjuk pemasangan manual. Mode `npm run dev` tidak mengaktifkan service worker.
 - PWA menyimpan antarmuka agar dapat dibuka kembali, tetapi deteksi kamera dan pemrosesan gambar tetap memerlukan backend yang berjalan. Hasil deteksi/grafik tetap dapat diunduh dari tombol ekspor.
 - Mode **Kamera Live** mendeteksi frame secara otomatis tanpa perlu mengambil foto. Jika model YOLO tidak tersedia, aplikasi memakai deteksi Hough Circle.
+- Deteksi YOLO pada gambar besar menjalankan inferensi juga pada tile yang saling tumpang tindih untuk membantu menangkap koin kecil/rapat, lalu menggabungkan kotak duplikat.
