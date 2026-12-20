@@ -164,7 +164,12 @@ def compute_iou(box_a: list[int], box_b: list[int]) -> float:
     return inter / union
 
 
-def _same_detection(box_a: list[int], box_b: list[int], iou_threshold: float) -> bool:
+def _same_detection(
+    box_a: list[int],
+    box_b: list[int],
+    iou_threshold: float,
+    allow_tile_variance: bool = False,
+) -> bool:
     if compute_iou(box_a, box_b) >= iou_threshold:
         return True
 
@@ -177,20 +182,34 @@ def _same_detection(box_a: list[int], box_b: list[int], iou_threshold: float) ->
         max(0, ax2 - ax1) * max(0, ay2 - ay1),
         max(0, bx2 - bx1) * max(0, by2 - by1),
     )
-    if smaller_area == 0 or intersection / smaller_area < 0.9:
+    min_overlap = 0.55 if allow_tile_variance else 0.9
+    if smaller_area == 0 or intersection / smaller_area < min_overlap:
         return False
 
     center_a = ((ax1 + ax2) / 2, (ay1 + ay2) / 2)
     center_b = ((bx1 + bx2) / 2, (by1 + by2) / 2)
     center_distance = np.hypot(center_a[0] - center_b[0], center_a[1] - center_b[1])
-    return center_distance <= 0.15 * np.sqrt(smaller_area)
+    center_tolerance = 0.35 if allow_tile_variance else 0.15
+    return center_distance <= center_tolerance * np.sqrt(smaller_area)
 
 
 def dedup_overlapping_detections(items: list[dict], iou_threshold: float = 0.5) -> list[dict]:
     sorted_items = sorted(items, key=lambda d: d["conf"], reverse=True)
     kept = []
     for cand in sorted_items:
-        if any(_same_detection(cand["box"], existing["box"], iou_threshold) for existing in kept):
+        if any(
+            _same_detection(
+                cand["box"],
+                existing["box"],
+                iou_threshold,
+                allow_tile_variance=(
+                    cand.get("_region") is not None
+                    and existing.get("_region") is not None
+                    and cand["_region"] != existing["_region"]
+                ),
+            )
+            for existing in kept
+        ):
             continue
         kept.append(cand)
     return kept
@@ -224,7 +243,7 @@ def _inference_regions(img, imgsz: int):
 def _predict_detections(img, model, conf: float, iou: float, imgsz: int) -> list[dict]:
     found = []
     with _infer_lock:
-        for region, offset_x, offset_y in _inference_regions(img, imgsz):
+        for region_index, (region, offset_x, offset_y) in enumerate(_inference_regions(img, imgsz)):
             result = model.predict(
                 region,
                 imgsz=imgsz,
@@ -243,8 +262,12 @@ def _predict_detections(img, model, conf: float, iou: float, imgsz: int) -> list
                     "label": label,
                     "nominal": nominal,
                     "conf": round(float(box.conf[0]), 3),
+                    "_region": region_index,
                 })
-    return dedup_overlapping_detections(found, iou_threshold=iou)[:YOLO_MAX_DET]
+    detections = dedup_overlapping_detections(found, iou_threshold=iou)[:YOLO_MAX_DET]
+    for detection in detections:
+        detection.pop("_region", None)
+    return detections
 
 
 def run_yolo(img, conf=0.25, iou=0.6, imgsz=YOLO_IMGSZ):
@@ -303,15 +326,18 @@ def draw_result(img, circles, boxes):
             x1, y1, x2, y2 = b["box"]
             is_back = b["label"] == "Balik Koin"
             color = AMBER_BGR if is_back else BRASS_BGR
-            cv2.rectangle(out, (x1, y1), (x2, y2), color, 2)
+            center = ((x1 + x2) // 2, (y1 + y2) // 2)
+            radius = max(1, min(x2 - x1, y2 - y1) // 2)
+            cv2.circle(out, center, radius, color, 2, cv2.LINE_AA)
             text = f'{b["label"]} {b["conf"]:.2f}'
             (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
             top = max(0, y1 - th - 8)
-            cv2.rectangle(out, (x1, top), (x1 + tw + 8, top + th + 6), color, -1)
+            label_x = max(0, min(out.shape[1] - tw - 8, center[0] - (tw + 8) // 2))
+            cv2.rectangle(out, (label_x, top), (label_x + tw + 8, top + th + 6), color, -1)
             cv2.putText(
                 out,
                 text,
-                (x1 + 4, top + th + 1),
+                (label_x + 4, top + th + 1),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
                 (255, 255, 255),

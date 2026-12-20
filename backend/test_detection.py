@@ -21,7 +21,7 @@ class FakeModel:
 
     def predict(self, image, **kwargs):
         if self.calls == 2:
-            coordinates = [88, 200, 188, 300]
+            coordinates = [113, 220, 213, 320]
         else:
             coordinates = [600, 200, 700, 300]
         self.calls += 1
@@ -46,6 +46,7 @@ class DetectionTests(unittest.TestCase):
         self.assertEqual(model.calls, 3)
         self.assertEqual(len(detections), 1)
         self.assertEqual(detections[0]["box"], [600, 200, 700, 300])
+        self.assertNotIn("_region", detections[0])
 
     def test_dedup_removes_nested_duplicate_but_keeps_adjacent_coin(self):
         items = [

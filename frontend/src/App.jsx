@@ -29,20 +29,24 @@ function drawDetections(ctx, width, height, detections) {
   ctx.textBaseline = 'top'
   for (const detection of detections) {
     const [x1, y1, x2, y2] = detection.box
-    const x = x1 * width
-    const y = y1 * height
     const boxWidth = (x2 - x1) * width
     const boxHeight = (y2 - y1) * height
+    const centerX = ((x1 + x2) / 2) * width
+    const centerY = ((y1 + y2) / 2) * height
+    const radius = Math.min(boxWidth, boxHeight) / 2
     const label = `${detection.label} · ${Math.round(detection.conf * 100)}%`
     const labelWidth = ctx.measureText(label).width + 12
-    const labelY = Math.max(0, y - 22)
+    const labelX = Math.max(0, Math.min(width - labelWidth, centerX - labelWidth / 2))
+    const labelY = Math.max(0, centerY - radius - 22)
     ctx.strokeStyle = '#2BB5A1'
     ctx.lineWidth = Math.max(2, width / 400)
-    ctx.strokeRect(x, y, boxWidth, boxHeight)
+    ctx.beginPath()
+    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2)
+    ctx.stroke()
     ctx.fillStyle = '#147D72'
-    ctx.fillRect(x, labelY, labelWidth, 20)
+    ctx.fillRect(labelX, labelY, labelWidth, 20)
     ctx.fillStyle = '#fff'
-    ctx.fillText(label, x + 6, labelY + 3)
+    ctx.fillText(label, labelX + 6, labelY + 3)
   }
   ctx.restore()
 }
