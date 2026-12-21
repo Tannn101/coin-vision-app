@@ -50,3 +50,4 @@ Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + 
 - PWA menyimpan antarmuka agar dapat dibuka kembali, tetapi deteksi kamera dan pemrosesan gambar tetap memerlukan backend yang berjalan. Hasil deteksi/grafik tetap dapat diunduh dari tombol ekspor.
 - Mode **Kamera Live** mendeteksi frame secara otomatis tanpa perlu mengambil foto. Jika model YOLO tidak tersedia, aplikasi memakai deteksi Hough Circle.
 - Deteksi YOLO menjalankan satu inferensi pada seluruh gambar dan menyaring kotak yang sangat tumpang tindih agar satu koin tidak dihitung dua kali.
+- Deteksi kelas koin Rp 50 disembunyikan dan tidak ikut dihitung.

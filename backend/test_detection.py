@@ -13,9 +13,9 @@ from backend.app import (
 
 
 class FakeBox:
-    def __init__(self, coordinates, confidence):
+    def __init__(self, coordinates, confidence, class_index=0):
         self.xyxy = [np.array(coordinates, dtype=float)]
-        self.cls = [0]
+        self.cls = [class_index]
         self.conf = [confidence]
 
 
@@ -30,6 +30,17 @@ class FakeModel:
         self.calls += 1
         result = SimpleNamespace(boxes=[FakeBox(coordinates, 0.8)])
         return [result]
+
+
+class MixedNominalModel:
+    names = {0: "50 Rupiah", 1: "100 Rupiah"}
+
+    def predict(self, image, **kwargs):
+        boxes = [
+            FakeBox([100, 100, 200, 200], 0.9, class_index=0),
+            FakeBox([300, 100, 400, 200], 0.8, class_index=1),
+        ]
+        return [SimpleNamespace(boxes=boxes)]
 
 
 class DetectionTests(unittest.TestCase):
@@ -52,6 +63,31 @@ class DetectionTests(unittest.TestCase):
         self.assertEqual(model.calls, 1)
         self.assertEqual(len(detections), 1)
         self.assertEqual(detections[0]["box"], [600, 200, 700, 300])
+
+    def test_50_rupiah_detections_are_omitted(self):
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        detections = _predict_detections(image, MixedNominalModel(), 0.25, 0.6, 960)
+
+        self.assertEqual(len(detections), 1)
+        self.assertEqual(detections[0]["label"], "100 Rupiah")
+
+    def test_hidden_50_class_keeps_existing_overlap_deduplication(self):
+        class OverlappingNominalModel:
+            names = {0: "50 Rupiah", 1: "100 Rupiah"}
+
+            def predict(self, image, **kwargs):
+                boxes = [
+                    FakeBox([100, 100, 200, 200], 0.95, class_index=0),
+                    FakeBox([102, 102, 198, 198], 0.9, class_index=1),
+                ]
+                return [SimpleNamespace(boxes=boxes)]
+
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        detections = _predict_detections(image, OverlappingNominalModel(), 0.25, 0.6, 960)
+
+        self.assertEqual(detections, [])
 
     def test_dedup_removes_overlapping_duplicate_but_keeps_other_coin(self):
         items = [

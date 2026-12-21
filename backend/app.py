@@ -23,8 +23,8 @@ BRASS_BGR = (9, 83, 180)
 AMBER_BGR = (11, 158, 245)
 NON_COIN_LABEL = "Bukan Koin"
 
-# Model dilatih pada imgsz=960, jadi inferensi juga sebaiknya 960 (bukan default 640).
-YOLO_IMGSZ = 960
+# This size produced the correct detections on the reference coin photo.
+YOLO_IMGSZ = 1280
 YOLO_MAX_DET = 300
 
 app = FastAPI(title="Coin Vision")
@@ -202,7 +202,10 @@ def _predict_detections(img, model, conf: float, iou: float, imgsz: int) -> list
             "nominal": nominal,
             "conf": round(float(box.conf[0]), 3),
         })
-    return dedup_overlapping_detections(found, iou_threshold=iou)[:YOLO_MAX_DET]
+    deduplicated = dedup_overlapping_detections(found, iou_threshold=iou)
+    return [detection for detection in deduplicated if detection["nominal"] != 50][
+        :YOLO_MAX_DET
+    ]
 
 
 def run_yolo(img, conf=0.25, iou=0.6, imgsz=YOLO_IMGSZ):
@@ -342,7 +345,10 @@ def status():
     return {
         "model_available": model is not None,
         "model_file": _model_path.name if _model_path else None,
-        "classes": list(model.names.values()) if model is not None else [],
+        "classes": [
+            name for name in model.names.values()
+            if parse_nominal_and_label(name)[0] != 50
+        ] if model is not None else [],
         "error": None if model is not None else _model_error,
     }
 

@@ -12,6 +12,9 @@ const STAGES = [
 ]
 
 const DEFAULT_PARAMS = { kernel: 9, sensitivity: 55, useYolo: true }
+const LIVE_FRAME_WIDTH = 960
+const LIVE_IMGSZ = 960
+const LIVE_INTERVAL_MS = 350
 
 function download(url, name) {
   if (!url) return
@@ -314,16 +317,16 @@ export default function App() {
       if (cancelled) return
       setLiveDetecting(true)
       controller = new AbortController()
-      let delay = status.model_available ? 650 : 1400
+      let delay = status.model_available ? LIVE_INTERVAL_MS : 1400
       try {
         if (status.model_available) {
-          const frame = await grabBlob(960, 0.82)
+          const frame = await grabBlob(LIVE_FRAME_WIDTH, 0.82)
           if (!frame) {
             delay = 200
             return
           }
           const conf = Math.max(0.15, Math.min(0.6, 0.55 - (params.sensitivity / 100) * 0.4))
-          const detections = await detectFrame(frame, { imgsz: 960, conf, signal: controller.signal })
+          const detections = await detectFrame(frame, { imgsz: LIVE_IMGSZ, conf, signal: controller.signal })
           if (cancelled) return
           liveFrameRef.current = frame
           liveSourceRef.current = null
@@ -628,7 +631,7 @@ export default function App() {
                     if (!enabled) setLiveDetecting(false)
                   }}
                 />
-                <span className="text-xs font-semibold">Deteksi otomatis</span>
+                <span className="text-xs font-semibold">Pratinjau deteksi otomatis</span>
               </label>
               <button type="button" className="btn !w-auto" onClick={openTuning}>
                 Tools
@@ -639,6 +642,11 @@ export default function App() {
                 Kamera {cameraInfo.width}×{cameraInfo.height}
                 {cameraInfo.fps != null && ` · ${cameraInfo.fps} fps`}
                 {cameraInfo.fps != null && cameraInfo.fps < 15 && ' (rendah: tambah cahaya atau cek kamera)'}
+              </small>
+            )}
+            {showVideo && liveDetection && (
+              <small className="text-xs muted text-center">
+                Pratinjau live lebih ringan; “Tangkap gambar” menjalankan deteksi akhir pada resolusi tinggi.
               </small>
             )}
             {showVideo && !liveDetection && (

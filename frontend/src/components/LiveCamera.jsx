@@ -3,7 +3,7 @@ import { API_BASE } from '../api.js'
 import useCamera from '../hooks/useCamera'
 
 const FINAL_SIZE = 1280         // lebar foto yang ditangkap
-const FINAL_IMGSZ = 960         // sama dengan ukuran training
+const FINAL_IMGSZ = 960         // sama dengan ukuran inferensi model
 const LIVE = { width: 640, quality: 0.7, imgsz: 640, conf: 0.35 }   // hanya untuk pratinjau opsional
 const MIN_INTERVAL_MS = 400
 const STABLE_FRAMES = 5
