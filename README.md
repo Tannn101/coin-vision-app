@@ -15,7 +15,7 @@ Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + 
     ├─ .dockerignore
     ├─ backend/
     │  ├─ app.py               API dan pemrosesan deteksi
-    │  ├─ weights.pt           model YOLO klasifikasi nominal rupiah
+    │  ├─ weights.pt           model YOLO untuk nominal koin dan kelas Bukan Koin
     │  ├─ cek_model.py         utilitas untuk memeriksa kelas model
     │  └─ requirements.txt
     ├─ frontend/               aplikasi React (Vite)
@@ -49,4 +49,4 @@ Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + 
 - Setelah `cd frontend` lalu `npm run build`, frontend dapat dipasang sebagai PWA melalui tombol **Pasang aplikasi** atau menu browser. Instalasi memerlukan HTTPS atau localhost; saat browser tidak menyediakan prompt instalasi, tombol menampilkan petunjuk pemasangan manual. Mode `npm run dev` tidak mengaktifkan service worker.
 - PWA menyimpan antarmuka agar dapat dibuka kembali, tetapi deteksi kamera dan pemrosesan gambar tetap memerlukan backend yang berjalan. Hasil deteksi/grafik tetap dapat diunduh dari tombol ekspor.
 - Mode **Kamera Live** mendeteksi frame secara otomatis tanpa perlu mengambil foto. Jika model YOLO tidak tersedia, aplikasi memakai deteksi Hough Circle.
-- Deteksi YOLO pada gambar besar menjalankan inferensi juga pada tile yang saling tumpang tindih untuk membantu menangkap koin kecil/rapat, lalu menggabungkan kotak duplikat.
+- Deteksi YOLO menjalankan satu inferensi pada seluruh gambar dan menyaring kotak yang sangat tumpang tindih agar satu koin tidak dihitung dua kali.

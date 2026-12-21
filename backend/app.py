@@ -21,6 +21,7 @@ MAX_SIDE = 1280
 TEAL_BGR = (110, 118, 15)
 BRASS_BGR = (9, 83, 180)
 AMBER_BGR = (11, 158, 245)
+NON_COIN_LABEL = "Bukan Koin"
 
 # Model dilatih pada imgsz=960, jadi inferensi juga sebaiknya 960 (bukan default 640).
 YOLO_IMGSZ = 960
@@ -66,6 +67,7 @@ EXACT_LABEL_MAP = {
     "seribu": (1000, "1000 Rupiah"),
     "seribu rupiah": (1000, "1000 Rupiah"),
     "balik koin": (0, "Balik Koin"),
+    "bukan koin": (0, NON_COIN_LABEL),
 }
 
 TEXT_NOMINAL_MAP = {
@@ -144,6 +146,10 @@ def parse_nominal_and_label(raw_label: str) -> tuple[int, str]:
     return 0, text or "Tidak dikenal"
 
 
+def count_coin_detections(detections: list[dict]) -> int:
+    return sum(detection["label"] != NON_COIN_LABEL for detection in detections)
+
+
 def compute_iou(box_a: list[int], box_b: list[int]) -> float:
     ax1, ay1, ax2, ay2 = box_a
     bx1, by1, bx2, by2 = box_b
@@ -164,110 +170,39 @@ def compute_iou(box_a: list[int], box_b: list[int]) -> float:
     return inter / union
 
 
-def _same_detection(
-    box_a: list[int],
-    box_b: list[int],
-    iou_threshold: float,
-    allow_tile_variance: bool = False,
-) -> bool:
-    if compute_iou(box_a, box_b) >= iou_threshold:
-        return True
-
-    ax1, ay1, ax2, ay2 = box_a
-    bx1, by1, bx2, by2 = box_b
-    intersection = max(0, min(ax2, bx2) - max(ax1, bx1)) * max(
-        0, min(ay2, by2) - max(ay1, by1)
-    )
-    smaller_area = min(
-        max(0, ax2 - ax1) * max(0, ay2 - ay1),
-        max(0, bx2 - bx1) * max(0, by2 - by1),
-    )
-    min_overlap = 0.55 if allow_tile_variance else 0.9
-    if smaller_area == 0 or intersection / smaller_area < min_overlap:
-        return False
-
-    center_a = ((ax1 + ax2) / 2, (ay1 + ay2) / 2)
-    center_b = ((bx1 + bx2) / 2, (by1 + by2) / 2)
-    center_distance = np.hypot(center_a[0] - center_b[0], center_a[1] - center_b[1])
-    center_tolerance = 0.35 if allow_tile_variance else 0.15
-    return center_distance <= center_tolerance * np.sqrt(smaller_area)
-
-
 def dedup_overlapping_detections(items: list[dict], iou_threshold: float = 0.5) -> list[dict]:
     sorted_items = sorted(items, key=lambda d: d["conf"], reverse=True)
     kept = []
     for cand in sorted_items:
-        if any(
-            _same_detection(
-                cand["box"],
-                existing["box"],
-                iou_threshold,
-                allow_tile_variance=(
-                    cand.get("_region") is not None
-                    and existing.get("_region") is not None
-                    and cand["_region"] != existing["_region"]
-                ),
-            )
-            for existing in kept
-        ):
+        if any(compute_iou(cand["box"], existing["box"]) >= iou_threshold for existing in kept):
             continue
         kept.append(cand)
     return kept
 
 
-def _tile_starts(length: int, tile_size: int) -> list[int]:
-    if length <= tile_size:
-        return [0]
-    stride = max(1, int(tile_size * 0.75))
-    starts = list(range(0, length - tile_size + 1, stride))
-    final_start = length - tile_size
-    if starts[-1] != final_start:
-        starts.append(final_start)
-    return starts
-
-
-def _inference_regions(img, imgsz: int):
-    h, w = img.shape[:2]
-    yield img, 0, 0
-    if max(h, w) <= imgsz:
-        return
-
-    tile_size = max(320, int(imgsz * 0.8))
-    tile_w = min(w, tile_size)
-    tile_h = min(h, tile_size)
-    for y in _tile_starts(h, tile_h):
-        for x in _tile_starts(w, tile_w):
-            yield img[y : y + tile_h, x : x + tile_w], x, y
-
-
 def _predict_detections(img, model, conf: float, iou: float, imgsz: int) -> list[dict]:
-    found = []
     with _infer_lock:
-        for region_index, (region, offset_x, offset_y) in enumerate(_inference_regions(img, imgsz)):
-            result = model.predict(
-                region,
-                imgsz=imgsz,
-                conf=conf,
-                iou=iou,
-                max_det=YOLO_MAX_DET,
-                verbose=False,
-            )[0]
-            for box in result.boxes:
-                x1, y1, x2, y2 = (int(v) for v in box.xyxy[0].tolist())
-                raw_name = str(model.names[int(box.cls[0])])
-                nominal, label = parse_nominal_and_label(raw_name)
-                found.append({
-                    "box": [x1 + offset_x, y1 + offset_y, x2 + offset_x, y2 + offset_y],
-                    "raw_label": raw_name,
-                    "label": label,
-                    "nominal": nominal,
-                    "conf": round(float(box.conf[0]), 3),
-                    "_region": region_index,
-                })
-    detections = dedup_overlapping_detections(found, iou_threshold=iou)[:YOLO_MAX_DET]
-    for detection in detections:
-        detection.pop("_region", None)
-    return detections
+        result = model.predict(
+            img,
+            imgsz=imgsz,
+            conf=conf,
+            iou=iou,
+            max_det=YOLO_MAX_DET,
+            verbose=False,
+        )[0]
+    found = []
+    for box in result.boxes:
+        x1, y1, x2, y2 = (int(v) for v in box.xyxy[0].tolist())
+        raw_name = str(model.names[int(box.cls[0])])
+        nominal, label = parse_nominal_and_label(raw_name)
+        found.append({
+            "box": [x1, y1, x2, y2],
+            "raw_label": raw_name,
+            "label": label,
+            "nominal": nominal,
+            "conf": round(float(box.conf[0]), 3),
+        })
+    return dedup_overlapping_detections(found, iou_threshold=iou)[:YOLO_MAX_DET]
 
 
 def run_yolo(img, conf=0.25, iou=0.6, imgsz=YOLO_IMGSZ):
@@ -325,7 +260,8 @@ def draw_result(img, circles, boxes):
         for b in boxes:
             x1, y1, x2, y2 = b["box"]
             is_back = b["label"] == "Balik Koin"
-            color = AMBER_BGR if is_back else BRASS_BGR
+            is_non_coin = b["label"] == NON_COIN_LABEL
+            color = AMBER_BGR if is_back or is_non_coin else BRASS_BGR
             cv2.rectangle(out, (x1, y1), (x2, y2), color, 2)
             text = f'{b["label"]} {b["conf"]:.2f}'
             (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
@@ -439,10 +375,6 @@ async def detect_light(
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise HTTPException(status_code=400, detail="Gambar tidak terbaca.")
-    h, w = img.shape[:2]
-    scale = MAX_SIDE / max(h, w)
-    if scale < 1:
-        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     model = get_model()
     if model is None:
         raise HTTPException(status_code=503, detail=f"Model tidak tersedia: {_model_error}")
@@ -487,7 +419,7 @@ def process(p: ProcessIn):
                 used_yolo = True
 
         result = draw_result(img, circles, detections if used_yolo else [])
-        total = len(detections) if used_yolo else len(circles)
+        total = count_coin_detections(detections) if used_yolo else len(circles)
 
         breakdown = []
         total_value = None
@@ -511,6 +443,11 @@ def process(p: ProcessIn):
             total_value = sum(r["subtotal"] for r in breakdown)
             if any(r["label"] == "Balik Koin" for r in breakdown):
                 warnings.append("Kelas sisi belakang koin (Balik Koin) dihitung Rp 0.")
+            non_coin_count = sum(d["label"] == NON_COIN_LABEL for d in detections)
+            if non_coin_count:
+                warnings.append(
+                    f"{non_coin_count} objek terdeteksi sebagai bukan koin dan tidak dihitung."
+                )
 
         report_url = None
         if p.report:

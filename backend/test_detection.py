@@ -3,7 +3,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from backend.app import _inference_regions, _predict_detections, dedup_overlapping_detections
+from backend.app import (
+    NON_COIN_LABEL,
+    _predict_detections,
+    count_coin_detections,
+    dedup_overlapping_detections,
+    parse_nominal_and_label,
+)
 
 
 class FakeBox:
@@ -20,38 +26,37 @@ class FakeModel:
         self.calls = 0
 
     def predict(self, image, **kwargs):
-        if self.calls == 2:
-            coordinates = [113, 220, 213, 320]
-        else:
-            coordinates = [600, 200, 700, 300]
+        coordinates = [600, 200, 700, 300]
         self.calls += 1
         result = SimpleNamespace(boxes=[FakeBox(coordinates, 0.8)])
         return [result]
 
 
 class DetectionTests(unittest.TestCase):
-    def test_large_image_uses_overlapping_tiles(self):
-        image = np.zeros((720, 1280, 3), dtype=np.uint8)
-        regions = list(_inference_regions(image, 960))
+    def test_non_coin_class_is_labeled_and_excluded_from_coin_count(self):
+        nominal, label = parse_nominal_and_label("bukan_koin")
+        detections = [
+            {"label": "100 Rupiah"},
+            {"label": NON_COIN_LABEL},
+        ]
 
-        self.assertEqual(len(regions), 3)
-        self.assertEqual([(x, y) for _, x, y in regions], [(0, 0), (0, 0), (512, 0)])
+        self.assertEqual((nominal, label), (0, NON_COIN_LABEL))
+        self.assertEqual(count_coin_detections(detections), 1)
 
-    def test_tile_detections_are_mapped_and_deduplicated(self):
+    def test_large_image_uses_one_full_frame_prediction(self):
         image = np.zeros((720, 1280, 3), dtype=np.uint8)
         model = FakeModel()
 
         detections = _predict_detections(image, model, 0.25, 0.6, 960)
 
-        self.assertEqual(model.calls, 3)
+        self.assertEqual(model.calls, 1)
         self.assertEqual(len(detections), 1)
         self.assertEqual(detections[0]["box"], [600, 200, 700, 300])
-        self.assertNotIn("_region", detections[0])
 
-    def test_dedup_removes_nested_duplicate_but_keeps_adjacent_coin(self):
+    def test_dedup_removes_overlapping_duplicate_but_keeps_other_coin(self):
         items = [
             {"box": [0, 0, 100, 100], "conf": 0.9},
-            {"box": [15, 15, 85, 85], "conf": 0.8},
+            {"box": [5, 5, 95, 95], "conf": 0.8},
             {"box": [70, 0, 170, 100], "conf": 0.7},
         ]
 
