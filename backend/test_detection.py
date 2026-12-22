@@ -4,7 +4,6 @@ from types import SimpleNamespace
 import numpy as np
 
 from backend.app import (
-    NON_COIN_LABEL,
     _predict_detections,
     count_coin_detections,
     dedup_overlapping_detections,
@@ -44,15 +43,48 @@ class MixedNominalModel:
 
 
 class DetectionTests(unittest.TestCase):
-    def test_non_coin_class_is_labeled_and_excluded_from_coin_count(self):
-        nominal, label = parse_nominal_and_label("bukan_koin")
-        detections = [
-            {"label": "100 Rupiah"},
-            {"label": NON_COIN_LABEL},
-        ]
+    def test_coin_zip_variant_classes_map_to_project_nominals(self):
+        expected = {
+            "coin_1000_e2010": (1000, "1000 Rupiah"),
+            "coin_1000_e2016": (1000, "1000 Rupiah"),
+            "coin_100_e1999": (100, "100 Rupiah"),
+            "coin_100_e2016": (100, "100 Rupiah"),
+            "coin_200_e2003": (200, "200 Rupiah"),
+            "coin_200_e2016": (200, "200 Rupiah"),
+            "coin_500_e2003": (500, "500 Rupiah"),
+            "coin_500_e2016": (500, "500 Rupiah"),
+            "coin_50_1999": (50, "50 Rupiah"),
+        }
 
-        self.assertEqual((nominal, label), (0, NON_COIN_LABEL))
-        self.assertEqual(count_coin_detections(detections), 1)
+        for raw_label, parsed in expected.items():
+            with self.subTest(raw_label=raw_label):
+                self.assertEqual(parse_nominal_and_label(raw_label), parsed)
+
+    def test_model_classes_map_to_the_six_project_labels(self):
+        expected = {
+            "50_rupiah": (50, "50 Rupiah"),
+            "100_rupiah": (100, "100 Rupiah"),
+            "200_rupiah": (200, "200 Rupiah"),
+            "500_rupiah": (500, "500 Rupiah"),
+            "1000_rupiah": (1000, "1000 Rupiah"),
+            "balik_koin": (0, "Balik Koin"),
+        }
+
+        for raw_label, parsed in expected.items():
+            with self.subTest(raw_label=raw_label):
+                self.assertEqual(parse_nominal_and_label(raw_label), parsed)
+
+    def test_all_detected_coin_classes_are_counted(self):
+        detections = [{"label": label} for label in (
+            "50 Rupiah",
+            "100 Rupiah",
+            "200 Rupiah",
+            "500 Rupiah",
+            "1000 Rupiah",
+            "Balik Koin",
+        )]
+
+        self.assertEqual(count_coin_detections(detections), 6)
 
     def test_large_image_uses_one_full_frame_prediction(self):
         image = np.zeros((720, 1280, 3), dtype=np.uint8)
@@ -64,15 +96,18 @@ class DetectionTests(unittest.TestCase):
         self.assertEqual(len(detections), 1)
         self.assertEqual(detections[0]["box"], [600, 200, 700, 300])
 
-    def test_50_rupiah_detections_are_omitted(self):
+    def test_50_rupiah_detections_are_included(self):
         image = np.zeros((720, 1280, 3), dtype=np.uint8)
 
         detections = _predict_detections(image, MixedNominalModel(), 0.25, 0.6, 960)
 
-        self.assertEqual(len(detections), 1)
-        self.assertEqual(detections[0]["label"], "100 Rupiah")
+        self.assertEqual(len(detections), 2)
+        self.assertEqual(
+            {detection["label"] for detection in detections},
+            {"50 Rupiah", "100 Rupiah"},
+        )
 
-    def test_hidden_50_class_keeps_existing_overlap_deduplication(self):
+    def test_50_class_keeps_existing_overlap_deduplication(self):
         class OverlappingNominalModel:
             names = {0: "50 Rupiah", 1: "100 Rupiah"}
 
@@ -87,7 +122,8 @@ class DetectionTests(unittest.TestCase):
 
         detections = _predict_detections(image, OverlappingNominalModel(), 0.25, 0.6, 960)
 
-        self.assertEqual(detections, [])
+        self.assertEqual(len(detections), 1)
+        self.assertEqual(detections[0]["label"], "50 Rupiah")
 
     def test_dedup_removes_overlapping_duplicate_but_keeps_other_coin(self):
         items = [

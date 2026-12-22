@@ -15,7 +15,7 @@ Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + 
     ├─ .dockerignore
     ├─ backend/
     │  ├─ app.py               API dan pemrosesan deteksi
-    │  ├─ weights.pt           model YOLO untuk nominal koin dan kelas Bukan Koin
+    │  ├─ best.pt              model YOLO enam kelas koin
     │  ├─ cek_model.py         utilitas untuk memeriksa kelas model
     │  └─ requirements.txt
     ├─ frontend/               aplikasi React (Vite)
@@ -39,15 +39,15 @@ Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + 
 ## Deploy ke Hugging Face Spaces
 1. Buat Space baru dengan SDK **Docker**.
 2. Push repository ini ke Space. `Dockerfile` di root hanya memasang dan menjalankan backend; frontend tidak dibangun di Hugging Face.
-3. Space melayani API di port `7860`. Model `backend/weights.pt` ikut dimasukkan ke image.
+3. Space melayani API di port `7860`. Model `backend/best.pt` ikut dimasukkan ke image.
 4. Di pengaturan Environment Variables Vercel, atur `VITE_API_URL` ke URL Space, misalnya `https://<username>-<space-name>.hf.space`, lalu deploy ulang frontend.
 
 ## Catatan
-- Tanpa `ultralytics`/`weights.pt`, aplikasi tetap jalan memakai Hough Circle saja (tanpa nominal rupiah).
+- Tanpa `ultralytics`/`best.pt`, aplikasi tetap jalan memakai Hough Circle saja (tanpa nominal rupiah).
 - Kamera di browser hanya boleh di `localhost` / `127.0.0.1` atau HTTPS.
 - Model lain bisa dipakai lewat variabel lingkungan `MODEL_PATH`.
 - Setelah `cd frontend` lalu `npm run build`, frontend dapat dipasang sebagai PWA melalui tombol **Pasang aplikasi** atau menu browser. Instalasi memerlukan HTTPS atau localhost; saat browser tidak menyediakan prompt instalasi, tombol menampilkan petunjuk pemasangan manual. Mode `npm run dev` tidak mengaktifkan service worker.
 - PWA menyimpan antarmuka agar dapat dibuka kembali, tetapi deteksi kamera dan pemrosesan gambar tetap memerlukan backend yang berjalan. Hasil deteksi/grafik tetap dapat diunduh dari tombol ekspor.
 - Mode **Kamera Live** mendeteksi frame secara otomatis tanpa perlu mengambil foto. Jika model YOLO tidak tersedia, aplikasi memakai deteksi Hough Circle.
 - Deteksi YOLO menjalankan satu inferensi pada seluruh gambar dan menyaring kotak yang sangat tumpang tindih agar satu koin tidak dihitung dua kali.
-- Deteksi kelas koin Rp 50 disembunyikan dan tidak ikut dihitung.
+- Model mendeteksi enam kelas: Rp 50, Rp 100, Rp 200, Rp 500, Rp 1.000, dan sisi balik koin.

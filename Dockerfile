@@ -9,7 +9,7 @@ COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir --upgrade -r requirements.txt
 
 COPY backend/app.py ./app.py
-COPY backend/weights.pt ./weights.pt
+COPY backend/best.pt ./best.pt
 
 EXPOSE 7860
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "7860"]

@@ -21,10 +21,9 @@ MAX_SIDE = 1280
 TEAL_BGR = (110, 118, 15)
 BRASS_BGR = (9, 83, 180)
 AMBER_BGR = (11, 158, 245)
-NON_COIN_LABEL = "Bukan Koin"
 
-# This size produced the correct detections on the reference coin photo.
-YOLO_IMGSZ = 1280
+# Match the inference size used to train the current model.
+YOLO_IMGSZ = 960
 YOLO_MAX_DET = 300
 
 app = FastAPI(title="Coin Vision")
@@ -67,7 +66,6 @@ EXACT_LABEL_MAP = {
     "seribu": (1000, "1000 Rupiah"),
     "seribu rupiah": (1000, "1000 Rupiah"),
     "balik koin": (0, "Balik Koin"),
-    "bukan koin": (0, NON_COIN_LABEL),
 }
 
 TEXT_NOMINAL_MAP = {
@@ -85,8 +83,7 @@ def find_model_path():
     candidates = []
     if os.environ.get("MODEL_PATH"):
         candidates.append(Path(os.environ["MODEL_PATH"]))
-    for name in ("best.pt", "weights.pt"):
-        candidates += [BASE / name, BASE / "models" / name]
+    candidates += [BASE / "best.pt", BASE / "models" / "best.pt"]
     return next((c for c in candidates if c.is_file()), None)
 
 
@@ -100,7 +97,7 @@ def get_model():
 
         path = find_model_path()
         if path is None:
-            _model_error = "File model (best.pt / weights.pt) tidak ditemukan."
+            _model_error = "File model best.pt tidak ditemukan."
             return None
 
         try:
@@ -147,7 +144,7 @@ def parse_nominal_and_label(raw_label: str) -> tuple[int, str]:
 
 
 def count_coin_detections(detections: list[dict]) -> int:
-    return sum(detection["label"] != NON_COIN_LABEL for detection in detections)
+    return len(detections)
 
 
 def compute_iou(box_a: list[int], box_b: list[int]) -> float:
@@ -203,9 +200,7 @@ def _predict_detections(img, model, conf: float, iou: float, imgsz: int) -> list
             "conf": round(float(box.conf[0]), 3),
         })
     deduplicated = dedup_overlapping_detections(found, iou_threshold=iou)
-    return [detection for detection in deduplicated if detection["nominal"] != 50][
-        :YOLO_MAX_DET
-    ]
+    return deduplicated[:YOLO_MAX_DET]
 
 
 def run_yolo(img, conf=0.25, iou=0.6, imgsz=YOLO_IMGSZ):
@@ -263,8 +258,7 @@ def draw_result(img, circles, boxes):
         for b in boxes:
             x1, y1, x2, y2 = b["box"]
             is_back = b["label"] == "Balik Koin"
-            is_non_coin = b["label"] == NON_COIN_LABEL
-            color = AMBER_BGR if is_back or is_non_coin else BRASS_BGR
+            color = AMBER_BGR if is_back else BRASS_BGR
             cv2.rectangle(out, (x1, y1), (x2, y2), color, 2)
             text = f'{b["label"]} {b["conf"]:.2f}'
             (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
@@ -345,10 +339,7 @@ def status():
     return {
         "model_available": model is not None,
         "model_file": _model_path.name if _model_path else None,
-        "classes": [
-            name for name in model.names.values()
-            if parse_nominal_and_label(name)[0] != 50
-        ] if model is not None else [],
+        "classes": list(model.names.values()) if model is not None else [],
         "error": None if model is not None else _model_error,
     }
 
@@ -449,12 +440,6 @@ def process(p: ProcessIn):
             total_value = sum(r["subtotal"] for r in breakdown)
             if any(r["label"] == "Balik Koin" for r in breakdown):
                 warnings.append("Kelas sisi belakang koin (Balik Koin) dihitung Rp 0.")
-            non_coin_count = sum(d["label"] == NON_COIN_LABEL for d in detections)
-            if non_coin_count:
-                warnings.append(
-                    f"{non_coin_count} objek terdeteksi sebagai bukan koin dan tidak dihitung."
-                )
-
         report_url = None
         if p.report:
             report_url = make_report(

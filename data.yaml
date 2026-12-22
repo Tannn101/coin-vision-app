@@ -1,0 +1,9 @@
+# Reference-only class schema; dataset paths are intentionally omitted.
+nc: 6
+names:
+  0: 50_rupiah
+  1: 100_rupiah
+  2: 200_rupiah
+  3: 500_rupiah
+  4: 1000_rupiah
+  5: balik_koin

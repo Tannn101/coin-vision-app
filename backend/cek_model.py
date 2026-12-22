@@ -1,4 +1,4 @@
 from ultralytics import YOLO
 
-model = YOLO("weights.pt")
+model = YOLO("best.pt")
 print("NAMES:", model.names)

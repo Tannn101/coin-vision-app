@@ -39,12 +39,11 @@ function drawDetections(ctx, width, height, detections) {
     const label = `${detection.label} · ${Math.round(detection.conf * 100)}%`
     const labelWidth = ctx.measureText(label).width + 12
     const labelY = Math.max(0, y - 22)
-    const isNonCoin = detection.label === 'Bukan Koin'
-    const color = isNonCoin ? '#f59e0b' : '#2BB5A1'
+    const color = '#2BB5A1'
     ctx.strokeStyle = color
     ctx.lineWidth = Math.max(2, width / 400)
     ctx.strokeRect(x, y, boxWidth, boxHeight)
-    ctx.fillStyle = isNonCoin ? '#b45309' : '#147D72'
+    ctx.fillStyle = '#147D72'
     ctx.fillRect(x, labelY, labelWidth, 20)
     ctx.fillStyle = '#fff'
     ctx.fillText(label, x + 6, labelY + 3)
@@ -83,14 +82,12 @@ function liveSummary(detections) {
     (a, b) => Number(a.nominal === 0) - Number(b.nominal === 0) || a.nominal - b.nominal
   )
   return {
-    count: detections.filter((detection) => detection.label !== 'Bukan Koin').length,
+    count: detections.length,
     used_yolo: true,
     live: true,
     total_value: breakdown.reduce((total, item) => total + item.subtotal, 0),
     breakdown,
-    warnings: detections.some((detection) => detection.label === 'Bukan Koin')
-      ? ['Objek yang terdeteksi sebagai bukan koin tidak dihitung.']
-      : [],
+    warnings: [],
   }
 }
 

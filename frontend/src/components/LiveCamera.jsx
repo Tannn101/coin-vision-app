@@ -25,9 +25,8 @@ function paint(canvas, mediaEl, dets) {
   ctx.textBaseline = 'top'
   for (const d of dets) {
     const [x1, y1, x2, y2] = d.box
-    const isNonCoin = d.label === 'Bukan Koin'
     const doubt = d.conf < DOUBT_BELOW
-    const color = isNonCoin || doubt ? '#f59e0b' : '#16a34a'
+    const color = doubt ? '#f59e0b' : '#16a34a'
     ctx.strokeStyle = color
     ctx.lineWidth = 2
     ctx.strokeRect(x1 * w, y1 * h, (x2 - x1) * w, (y2 - y1) * h)
@@ -167,9 +166,8 @@ export default function LiveCamera() {
     groups[d.label].n += 1
   }
   const total = dets.reduce((s, d) => s + d.nominal, 0)
-  const doubtful = dets.filter((d) => d.label !== 'Bukan Koin' && d.conf < DOUBT_BELOW).length
-  const nonCoinCount = dets.filter((d) => d.label === 'Bukan Koin').length
-  const coinCount = dets.length - nonCoinCount
+  const doubtful = dets.filter((d) => d.conf < DOUBT_BELOW).length
+  const coinCount = dets.length
   const garuda = groups['Balik Koin']?.n || 0
   const showPhoto = photo && phase !== 'live'
 
@@ -223,7 +221,6 @@ export default function LiveCamera() {
               <div key={label}>{label} × {g.n} = {rupiah(g.n * g.nominal)}</div>
             ))}
           {garuda > 0 && <p>{garuda} sisi Garuda/tokoh tidak dihitung nilainya (nominal belum pasti).</p>}
-          {nonCoinCount > 0 && <p>{nonCoinCount} objek terdeteksi sebagai bukan koin dan tidak dihitung.</p>}
           {doubtful > 0 && (
             <p style={{ color: '#b45309' }}>
               {doubtful} tebakan berskor rendah (kotak oranye). Periksa manual: model bisa salah walau skornya tinggi.
