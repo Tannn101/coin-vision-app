@@ -140,13 +140,12 @@ export default function App() {
   const cam = useCamera()
   const { active: cameraActive, grab, grabBlob, videoRef, start, stop, info: cameraInfo } = cam
   const [theme, setTheme] = useState(getSavedTheme)
-  const [mode, setMode] = useState('upload')
+  const [mode, setMode] = useState('live')
   const [stage, setStage] = useState('result')
   const [params, setParams] = useState(DEFAULT_PARAMS)
   const [tuningOpen, setTuningOpen] = useState(false)
   const [draftParams, setDraftParams] = useState(DEFAULT_PARAMS)
   const [source, setSource] = useState(null)
-  const [fileName, setFileName] = useState('')
   const [dropOver, setDropOver] = useState(false)
   const [last, setLast] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -275,7 +274,6 @@ export default function App() {
     setError('')
     setLast(null)
     setSource(null)
-    setFileName('')
     setLiveDetecting(false)
     setLiveDetections([])
     liveDetectionsRef.current = []
@@ -298,11 +296,6 @@ export default function App() {
       startCam()
     }
   }
-
-  useEffect(() => {
-    if (mode === 'live') startCam()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode])
 
   useEffect(() => {
     if (!showVideo || !liveDetection || !status) return
@@ -393,7 +386,6 @@ export default function App() {
     stop()
     setError('')
     setLast(null)
-    setFileName('')
     setLiveDetecting(false)
     setLiveDetections([])
     liveDetectionsRef.current = []
@@ -414,7 +406,6 @@ export default function App() {
     fr.onerror = () => setError('Berkas gagal dibaca. Coba pilih ulang.')
     fr.onload = () => {
       setError('')
-      setFileName(file.name)
       setSource(fr.result)
     }
     fr.readAsDataURL(file)
@@ -497,7 +488,6 @@ export default function App() {
         onInstall={installApp}
         mode={mode}
         onMode={changeMode}
-        fileName={fileName}
       />
 
       <main className="p-3 sm:p-5 md:p-7 flex flex-col gap-3 min-w-0">

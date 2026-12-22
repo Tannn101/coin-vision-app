@@ -6,7 +6,7 @@ app_port: 7860
 
 # Coin Vision
 
-Deteksi & penghitung koin dari foto/kamera.
+Deteksi & penghitung koin langsung dari kamera.
 Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + Vite + Tailwind v4**.
 
 ## Struktur
@@ -49,5 +49,6 @@ Backend **FastAPI** (OpenCV Hough Circle + YOLO opsional) · Frontend **React + 
 - Setelah `cd frontend` lalu `npm run build`, frontend dapat dipasang sebagai PWA melalui tombol **Pasang aplikasi** atau menu browser. Instalasi memerlukan HTTPS atau localhost; saat browser tidak menyediakan prompt instalasi, tombol menampilkan petunjuk pemasangan manual. Mode `npm run dev` tidak mengaktifkan service worker.
 - PWA menyimpan antarmuka agar dapat dibuka kembali, tetapi deteksi kamera dan pemrosesan gambar tetap memerlukan backend yang berjalan. Hasil deteksi/grafik tetap dapat diunduh dari tombol ekspor.
 - Mode **Kamera Live** mendeteksi frame secara otomatis tanpa perlu mengambil foto. Jika model YOLO tidak tersedia, aplikasi memakai deteksi Hough Circle.
+- Antarmuka saat ini hanya menampilkan mode Kamera Live; implementasi upload gambar tetap disimpan di kode.
 - Deteksi YOLO menjalankan satu inferensi pada seluruh gambar dan menyaring kotak yang sangat tumpang tindih agar satu koin tidak dihitung dua kali.
 - Model mendeteksi enam kelas: Rp 50, Rp 100, Rp 200, Rp 500, Rp 1.000, dan sisi balik koin.

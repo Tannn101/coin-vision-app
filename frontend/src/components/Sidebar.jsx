@@ -6,14 +6,13 @@ export default function Sidebar({
   onInstall,
   mode,
   onMode,
-  fileName,
 }) {
   return (
     <aside className="side">
       <div className="brand">
         <div>
           <h1 className="text-base sm:text-lg font-bold tracking-tight">Coin Vision</h1>
-          <p className="text-xs muted">Hitung keping koin dari foto atau kamera.</p>
+          <p className="text-xs muted">Hitung keping koin langsung dari kamera.</p>
         </div>
         <div className="brand-actions">
           {!installed && (
@@ -43,19 +42,10 @@ export default function Sidebar({
       </div>
 
       <div className="tabs" role="tablist" aria-label="Sumber input">
-        <button className="tab" role="tab" aria-selected={mode === 'upload'} onClick={() => onMode('upload')}>
-          Upload Gambar
-        </button>
         <button className="tab" role="tab" aria-selected={mode === 'live'} onClick={() => onMode('live')}>
           Kamera Live
         </button>
       </div>
-
-      {mode === 'upload' && fileName && (
-        <p className="mono text-[11px] truncate" style={{ color: 'var(--teal)' }}>
-          {fileName}
-        </p>
-      )}
     </aside>
   )
 }
